@@ -14,6 +14,38 @@ let selectedObject = null;
 let isAnimating = false;
 let animationStartTime = 0;
 
+// View animation variables
+let isViewAnimating = false;
+let viewAnimationStartTime = 0;
+let targetViewPosition = null;
+let targetViewLookAt = null;
+let initialViewPosition = null;
+let initialViewLookAt = null;
+
+// camera view presets
+const cameraViews = {
+    default: {
+        position: new THREE.Vector3(0, 10, 20),
+        lookAt: new THREE.Vector3(0, 0, 0)
+    },
+    eagle: {
+        position: new THREE.Vector3(0, 50, 0),
+        lookAt: new THREE.Vector3(0, 0, 0)
+    },
+    side: {
+        position: new THREE.Vector3(40, 10, 0),
+        lookAt: new THREE.Vector3(0, 5, 0)
+    },
+    behind: {
+        position: new THREE.Vector3(0, 8, -25),
+        lookAt: new THREE.Vector3(0, 3, 0)
+    },
+    front: {
+        position: new THREE.Vector3(0, 8, 35),
+        lookAt: new THREE.Vector3(0, 3, 0)
+    }
+};
+
 // Scene setup
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000010); // Very dark blue for Tron
@@ -73,7 +105,7 @@ scene.add(ambientLight);
 // Load Tron city model
 const loader = new GLTFLoader();
 loader.load(
-    //'./public/models/Manual_city_1.4.glb',
+    // '/models/full_1.0.glb',
     '/models/Manual_city_1.36.glb',
     (gltf) => {
         scene.add(gltf.scene);
@@ -281,6 +313,139 @@ window.addEventListener('keydown', (event) => {
     }
 });
 
+
+// Transition to a camera view
+function transitionToView(viewName) {
+    if (!cameraViews[viewName]) {
+        console.error('Unknown view:', viewName);
+        return;
+    }
+    
+    // Don't start new transition if one is running or Road animation is active
+    if (isViewAnimating || isAnimating) {
+        console.log('Cannot change view during animation');
+        return;
+    }
+    
+    const targetView = cameraViews[viewName];
+    
+    // Store current camera state
+    initialViewPosition = camera.position.clone();
+    
+    // Calculate current look-at point
+    const cameraDirection = new THREE.Vector3();
+    camera.getWorldDirection(cameraDirection);
+    const lookDistance = 10;
+    initialViewLookAt = camera.position.clone().add(
+        cameraDirection.multiplyScalar(lookDistance)
+    );
+    
+    // Set target view
+    targetViewPosition = targetView.position.clone();
+    targetViewLookAt = targetView.lookAt.clone();
+    
+    // REMOVE CAMERA LIMITS for transition
+    controls.minDistance = 0;
+    controls.maxDistance = Infinity;
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI;
+    controls.minAzimuthAngle = -Infinity;
+    controls.maxAzimuthAngle = Infinity;
+    
+    // Start animation
+    isViewAnimating = true;
+    viewAnimationStartTime = performance.now();
+    controls.enabled = false;
+    
+    console.log('Transitioning to view:', viewName);
+}
+
+// Update view animation (called every frame)
+function updateViewAnimation() {
+    if (!isViewAnimating) return;
+    
+    const currentTime = performance.now();
+    const elapsedTime = (currentTime - viewAnimationStartTime) / 1000;
+    const duration = 2; // 2 seconds for transition
+    
+    if (elapsedTime < duration) {
+        const t = elapsedTime / duration;
+        const easeT = easeInOutCubic(t);
+        
+        // Interpolate camera position
+        camera.position.lerpVectors(
+            initialViewPosition,
+            targetViewPosition,
+            easeT
+        );
+        
+        // Interpolate look-at point
+        const currentLookAt = new THREE.Vector3();
+        currentLookAt.lerpVectors(
+            initialViewLookAt,
+            targetViewLookAt,
+            easeT
+        );
+        
+        camera.lookAt(currentLookAt);
+        
+        // Update controls target
+        controls.target.copy(currentLookAt);
+    } else {
+        // Animation complete
+        camera.position.copy(targetViewPosition);
+        camera.lookAt(targetViewLookAt);
+        controls.target.copy(targetViewLookAt);
+        
+        isViewAnimating = false;
+        // KEEP controls.enabled = false so user can't move camera manually
+        
+        console.log('View transition complete - controls remain disabled');
+    }
+}
+
+// Restore original camera limits
+function restoreCameraLimits() {
+    controls.minDistance = 12;
+    controls.maxDistance = 42;
+    controls.minPolarAngle = Math.PI / 6;
+    controls.maxPolarAngle = Math.PI / 2;
+    controls.minAzimuthAngle = -Math.PI * (2 / 3);
+    controls.maxAzimuthAngle = Math.PI * (2 / 3);
+    controls.enabled = true;
+    
+    console.log('Camera limits and controls restored');
+}
+
+// View button functionality
+document.addEventListener('DOMContentLoaded', () => {
+    const viewButtons = document.querySelectorAll('.view-button');
+    
+    viewButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            const viewName = button.getAttribute('data-view');
+            
+            // Update active button state
+            viewButtons.forEach(btn => btn.classList.remove('active'));
+            button.classList.add('active');
+            
+            // Start view transition
+            transitionToView(viewName);
+            
+            // If "default" view, restore limits and controls after transition
+            if (viewName === 'default') {
+                setTimeout(() => {
+                    restoreCameraLimits();
+                }, 2100); // After 2-second transition + small delay
+            }
+        });
+    });
+    
+    // Set default view as active on load
+    const defaultButton = document.querySelector('[data-view="default"]');
+    if (defaultButton) defaultButton.classList.add('active');
+});
+
 // Add event listener
 window.addEventListener('click', onMouseClick);
 
@@ -303,11 +468,14 @@ function animate() {
         document.title = `FPS: ${fps}`;  // Show in browser tab
     }
 
-    // Update camera animation if active
+    // Update camera animation if active (Road click animation)
     updateCameraAnimation();
-    
+
+    // Update view animation if active (view button transitions)
+    updateViewAnimation();
+
     // Only update orbit controls if not animating
-    if (!isAnimating) {
+    if (!isAnimating && !isViewAnimating) {
         controls.update();
     }
     

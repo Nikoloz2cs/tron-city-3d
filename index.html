@@ -13,9 +13,57 @@
     canvas {
     display: block;
     }
+    
+    /* Position buttons in top-right corner */
+    #view-controls {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    z-index: 100;
+    }
+    
+    /* Style each button */
+    .view-button {
+    background: rgba(0, 20, 30, 0.8);
+    border: 2px solid #00d5dd;
+    color: #00d5dd;
+    padding: 12px 20px;
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    }
+    
+    /* Button hover effect */
+    .view-button:hover {
+    background: rgba(0, 213, 221, 0.2);
+    box-shadow: 0 0 10px #00d5dd;
+    transform: translateX(-5px);
+    }
+    
+    /* Active button style */
+    .view-button.active {
+    background: rgba(0, 213, 221, 0.3);
+    border-color: #00ffff;
+    color: #00ffff;
+    }
 </style>
 </head>
 <body>
+<!-- View Control Buttons -->
+<div id="view-controls">
+    <button class="view-button" data-view="default">Default View</button>
+    <button class="view-button" data-view="eagle">Eagle Eye</button>
+    <button class="view-button" data-view="side">Side View</button>
+    <button class="view-button" data-view="behind">Behind View</button>
+    <button class="view-button" data-view="front">Front View</button>
+</div>
+
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
